@@ -1,0 +1,12 @@
+/* [B] Gaya dasar SiPegawai */
+:root { --brand: #1f4e5f; --brand-dark: #173b48; --soft: #eef3f5; }
+body { background: #f8fafb; }
+.topbar { background: var(--brand-dark); min-height: 52px; }
+.sidebar { background: var(--soft); min-height: calc(100vh - 52px); border-right: 1px solid #dde5e8; }
+.sidebar .nav-link { color: #33474f; border-radius: .375rem; margin: 0 .5rem .125rem; }
+.sidebar .nav-link:hover { background: #dfe9ed; }
+.sidebar .nav-link.active { background: var(--brand); color: #fff; font-weight: 600; }
+/* Penanda khusus daftar pegawai (wireframe 5.1) */
+.baris-anomali { background: #fdecea; }   /* 5j: gaji > atasan */
+.badge-tanpa-proyek { background: #f08c2e; color: #fff; } /* 5g */
+@media (max-width: 767px) { .sidebar { min-height: auto; } }
