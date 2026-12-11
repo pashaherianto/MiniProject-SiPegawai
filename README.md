@@ -86,7 +86,7 @@ sipegawai/
 │   └── views/                   # templat halaman (layout + 6 halaman)
 ├── public/                      # front controller, css
 ├── config/                      # config.example.php (config.php tidak di-commit)
-└── docs/                        # laporan PDF + tangkapan layar + skrip demo
+└── docs/                        # laporan PDF + tangkapan layar
 ```
 
 ## Fitur Umum yang Diterapkan
