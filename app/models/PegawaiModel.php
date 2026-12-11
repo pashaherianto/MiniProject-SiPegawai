@@ -10,7 +10,8 @@ class PegawaiModel
      */
     public static function daftar(string $cari = '', ?int $idDept = null, int $limit = 10, int $offset = 0): array
     {
-        $sql = "/* Soal 5a: nama atasan via LEFT self join + COALESCE */
+        $sql = "/* Soal 5a: nama atasan via LEFT self join + COALESCE
+                |  Soal 5g: LEFT JOIN penugasan -> COUNT = 0 berarti pegawai tanpa proyek */
                 SELECT v.id_pegawai, v.nama, v.jabatan, v.gaji, v.nama_dept, v.id_dept, v.id_atasan,
                        COALESCE(a.nama, '-') AS atasan, a.gaji AS gaji_atasan,
                        COUNT(pt.id_proyek) AS jumlah_proyek
