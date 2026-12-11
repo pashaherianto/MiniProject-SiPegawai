@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Laporan Mini Proyek — SiPegawai</title>
+<style>
+  @page { size: A4; margin: 18mm 15mm; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: #1c2b33; font-size: 11pt; line-height: 1.5; }
+  h1 { font-size: 20pt; margin: 0 0 2mm; }
+  h2 { font-size: 14pt; margin: 8mm 0 2mm; border-bottom: 2px solid #1f4e5f; padding-bottom: 1mm; color: #173b48; }
+  h3 { font-size: 12pt; margin: 5mm 0 1mm; color: #1f4e5f; }
+  .sub { color: #5b6b73; margin-bottom: 6mm; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 9.5pt; }
+  th, td { border: 1px solid #c9d6dc; padding: 1.6mm 2.2mm; text-align: left; vertical-align: top; }
+  th { background: #eef3f5; }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 8.6pt; }
+  pre { background: #f4f7f8; border: 1px solid #dbe4e8; border-radius: 3px; padding: 2mm; white-space: pre-wrap; margin: 1mm 0 3mm; }
+  .soal { background: #1f4e5f; color: #fff; border-radius: 3px; padding: .4mm 1.6mm; font-size: 8.5pt; font-weight: 600; }
+  img { width: 100%; border: 1px solid #c9d6dc; border-radius: 3px; margin: 1mm 0 1mm; }
+  .cap { font-size: 8.8pt; color: #5b6b73; margin: 0 0 4mm; }
+  .ya { color: #14804a; font-weight: 600; }
+  .page-break { page-break-before: always; }
+  ul { margin: 1mm 0 3mm 5mm; padding: 0; }
+  li { margin-bottom: 1mm; }
+</style>
+</head>
+<body>
+
+<h1>SiPegawai — Sistem Kepegawaian dan Proyek</h1>
+<p class="sub">Laporan Mini Proyek Aplikasi Web Basis Data Lanjut · Kasus 5 (db_kepegawaian) · Semester Ganjil 2026/2027</p>
+
+<h2>1. Deskripsi Sistem</h2>
+<p>SiPegawai adalah aplikasi web tiga lapis untuk Bagian SDM dalam mengelola <b>departemen</b>,
+<b>pegawai beserta atasannya</b>, <b>proyek</b>, <b>penugasan</b>, dan <b>penggajian</b>.
+Fitur unggulan aplikasi adalah bagan organisasi yang dibentuk dari relasi rekursif
+<code>id_atasan</code> (self join) serta penyesuaian gaji massal menggunakan satu perintah
+<code>UPDATE ... JOIN</code> dalam transaksi. Aplikasi mewujudkan Soal 5a–5j dokumen latihan
+query SQL sebagai halaman aplikasi yang dapat dipakai pengguna nyata.</p>
+
+<table>
+<tr><th>Lapis</th><th>Teknologi</th><th>Peran</th></tr>
+<tr><td>Klien</td><td>HTML, CSS (Bootstrap 5), Chart.js</td><td>Bagan, tabel, formulir, modal konfirmasi, grafik</td></tr>
+<tr><td>Aplikasi</td><td>PHP 8 native (tanpa framework)</td><td>Router <code>?page=</code> → Controller → Model (query SQL) → View</td></tr>
+<tr><td>Data</td><td>MySQL/MariaDB — db_kepegawaian</td><td>4 tabel inti + view <code>v_pegawai_dept</code></td></tr>
+</table>
+
+<h3>Model Data</h3>
+<pre>departemen (id_dept PK, nama_dept, lokasi)
+pegawai    (id_pegawai PK, nama, jabatan, gaji, id_dept FK→departemen, id_atasan FK→pegawai [relasi rekursif])
+proyek     (id_proyek PK, nama_proyek, id_dept FK→departemen, anggaran)
+penugasan  (id_pegawai FK→pegawai, id_proyek FK→proyek, jam_kerja; PK komposit: id_pegawai+id_proyek)
+v_pegawai_dept (view: id_pegawai, nama, jabatan, gaji, id_dept, nama_dept, id_atasan — dipakai halaman daftar pegawai)</pre>
+<p>Struktur tabel inti diambil apa adanya dari dokumen latihan dan tidak diubah. Data awal:
+4 departemen (Termasuk <i>Legal</i> yang sengaja tanpa pegawai untuk Soal 5c), 8 pegawai,
+4 proyek, dan 9 penugasan. Kondisi data awal adalah kondisi <b>sebelum</b> kenaikan gaji 5e.</p>
+
+<h3>Ketentuan yang Diterapkan</h3>
+<ul>
+<li>Seluruh query soal adalah raw SQL eksplisit <b>tanpa subquery</b>, diberi komentar kode soal (<code>/* Soal 5x */</code>), dan terkumpul di <code>app/models/</code>.</li>
+<li>Semua input pengguna melalui <b>prepared statement</b> (PDO, <code>ATTR_EMULATE_PREPARES = false</code>; LIMIT/OFFSET di-bind sebagai INT).</li>
+<li>Penyesuaian gaji 5e: pratinjau → konfirmasi modal → <b>satu perintah UPDATE dengan JOIN di dalam transaksi</b>; jumlah baris terubah ditampilkan.</li>
+<li>Validasi aturan bisnis: atasan harus pegawai yang sudah ada dan bukan dirinya sendiri; pegawai yang masih memiliki bawahan atau penugasan tidak boleh dihapus; jam kerja &gt; 0; duplikat penugasan ditolak.</li>
+<li>Bagan organisasi disusun dengan rekursi di sisi aplikasi dari hasil query tanpa subquery.</li>
+<li>Format Indonesia: tanggal <code>13 Nov 2026</code>, uang <code>Rp7.650.000</code>; konstanta <code>TANGGAL_ACUAN = 2026-11-13</code> (mode demo).</li>
+<li>Pencarian pada setiap halaman daftar; paginasi 10 baris per halaman; notifikasi flash sukses/gagal; konfirmasi hapus dengan modal.</li>
+</ul>
+
+<h2 class="page-break">2. Daftar Query per Fitur (Kode Soal)</h2>
+
+<h3><span class="soal">5a</span> Kolom atasan — daftar pegawai &amp; bagan organisasi</h3>
+<pre>/* Soal 5a: nama atasan via LEFT self join + COALESCE */
+SELECT v.id_pegawai, v.nama, v.jabatan, v.gaji, v.nama_dept, v.id_dept, v.id_atasan,
+       COALESCE(a.nama, '-') AS atasan, a.gaji AS gaji_atasan,
+       COUNT(pt.id_proyek) AS jumlah_proyek
+FROM v_pegawai_dept v
+LEFT JOIN pegawai a    ON a.id_pegawai = v.id_atasan
+LEFT JOIN penugasan pt ON pt.id_pegawai = v.id_pegawai
+GROUP BY v.id_pegawai, v.nama, v.jabatan, v.gaji, v.nama_dept, v.id_dept, v.id_atasan, a.nama, a.gaji
+ORDER BY v.id_pegawai LIMIT ? OFFSET ?;</pre>
+<p class="cap">Konsep: LEFT self join + COALESCE/IFNULL. Bagan organisasi disusun di PHP dari query datar
+<code>pegawai LEFT JOIN pegawai</code> (tanpa subquery), kemudian dirender rekursif.</p>
+
+<h3><span class="soal">5b</span> Statistik gaji per departemen</h3>
+<pre>/* Soal 5b: agregat gaji per departemen + HAVING rata-rata > 8000000 */
+SELECT d.nama_dept, d.lokasi, COUNT(p.id_pegawai) AS jumlah_pegawai,
+       ROUND(AVG(p.gaji)) AS rata_gaji, MAX(p.gaji) AS gaji_maks, MIN(p.gaji) AS gaji_min
+FROM departemen d
+INNER JOIN pegawai p ON p.id_dept = d.id_dept
+GROUP BY d.id_dept, d.nama_dept, d.lokasi
+HAVING AVG(p.gaji) > 8000000
+ORDER BY rata_gaji DESC;</pre>
+
+<h3><span class="soal">5c</span> Departemen tanpa pegawai</h3>
+<pre>/* Soal 5c: departemen tanpa pegawai */
+SELECT d.id_dept, d.nama_dept, d.lokasi
+FROM departemen d
+LEFT JOIN pegawai p ON p.id_dept = d.id_dept
+WHERE p.id_dept IS NULL
+ORDER BY d.nama_dept;</pre>
+
+<h3><span class="soal">5d</span> Jumlah tim &amp; total jam per proyek</h3>
+<pre>/* Soal 5d: jumlah anggota tim & total jam kerja per proyek */
+SELECT pr.nama_proyek, COUNT(DISTINCT pt.id_pegawai) AS jumlah_tim, SUM(pt.jam_kerja) AS total_jam
+FROM proyek pr
+INNER JOIN penugasan pt ON pt.id_proyek = pr.id_proyek
+GROUP BY pr.id_proyek, pr.nama_proyek
+ORDER BY total_jam DESC;</pre>
+
+<h3><span class="soal">5e</span> Penyesuaian gaji massal + view</h3>
+<pre>/* Soal 5e: UPDATE dengan JOIN — kenaikan gaji massal satu departemen (dalam transaksi) */
+UPDATE pegawai p
+INNER JOIN departemen d ON d.id_dept = p.id_dept
+SET p.gaji = ROUND(p.gaji * (1 + :persen / 100))
+WHERE d.id_dept = :id_dept;
+
+-- View (database/02_tambahan.sql), dipakai halaman daftar pegawai:
+CREATE OR REPLACE VIEW v_pegawai_dept AS
+SELECT p.id_pegawai, p.nama, p.jabatan, p.gaji, p.id_dept, d.nama_dept, p.id_atasan
+FROM pegawai p INNER JOIN departemen d ON d.id_dept = p.id_dept;</pre>
+<p class="cap">Pratinjau dihitung dengan SELECT yang sama persis rumusnya
+(<code>ROUND(p.gaji * (1 + ?/100))</code>) tanpa mengubah data; proses mengembalikan
+<code>rowCount()</code> sebagai jumlah baris terubah dan dibungkus
+<code>beginTransaction()</code> … <code>commit()</code>/<code>rollBack()</code>.</p>
+
+<h3><span class="soal">5f</span> Atasan dengan minimal 3 bawahan</h3>
+<pre>/* Soal 5f: atasan dengan >= 3 bawahan langsung */
+SELECT a.nama, a.jabatan, COUNT(p.id_pegawai) AS jumlah_bawahan
+FROM pegawai a
+INNER JOIN pegawai p ON p.id_atasan = a.id_pegawai
+GROUP BY a.id_pegawai, a.nama, a.jabatan
+HAVING COUNT(p.id_pegawai) >= 3
+ORDER BY jumlah_bawahan DESC;</pre>
+
+<h3><span class="soal">5g</span> Pegawai tanpa penugasan proyek</h3>
+<pre>/* 5g diwujudkan sebagai kolom jumlah_proyek pada query 5a (LEFT JOIN penugasan,
+   COUNT(pt.id_proyek) = 0 → penanda "tanpa proyek"); versi filter eksklusif: */
+SELECT p.id_pegawai, p.nama
+FROM pegawai p
+LEFT JOIN penugasan pt ON pt.id_pegawai = p.id_pegawai
+WHERE pt.id_proyek IS NULL;</pre>
+
+<h3><span class="soal">5h</span> Jumlah proyek &amp; anggaran per departemen (termasuk 0)</h3>
+<pre>/* Soal 5h: jumlah proyek & anggaran per departemen termasuk 0 */
+SELECT d.id_dept, d.nama_dept, d.lokasi,
+       COUNT(pr.id_proyek) AS jumlah_proyek,
+       COALESCE(SUM(pr.anggaran), 0) AS total_anggaran
+FROM departemen d
+LEFT JOIN proyek pr ON pr.id_dept = d.id_dept
+GROUP BY d.id_dept, d.nama_dept, d.lokasi
+ORDER BY d.nama_dept;</pre>
+
+<h3><span class="soal">5i</span> Pegawai terlibat lebih dari 2 proyek</h3>
+<pre>/* Soal 5i: pegawai di lebih dari 2 proyek */
+SELECT p.nama, p.jabatan, COUNT(pt.id_proyek) AS jumlah_proyek, SUM(pt.jam_kerja) AS total_jam
+FROM pegawai p
+INNER JOIN penugasan pt ON pt.id_pegawai = p.id_pegawai
+GROUP BY p.id_pegawai, p.nama, p.jabatan
+HAVING COUNT(pt.id_proyek) > 2
+ORDER BY jumlah_proyek DESC;</pre>
+
+<h3><span class="soal">5j</span> Anomali gaji pegawai &gt; atasan</h3>
+<pre>/* Soal 5j: pegawai dengan gaji > gaji atasan (self join + perbandingan kolom) */
+SELECT p.nama AS pegawai, p.jabatan, p.gaji AS gaji_pegawai,
+       a.nama AS atasan, a.gaji AS gaji_atasan, p.gaji - a.gaji AS selisih
+FROM pegawai p
+INNER JOIN pegawai a ON a.id_pegawai = p.id_atasan
+WHERE p.gaji > a.gaji
+ORDER BY selisih DESC;</pre>
+
+<h2 class="page-break">3. Tangkapan Layar Halaman</h2>
+<p class="cap">Kecuali dinyatakan lain, tangkapan layar diambil setelah fitur penyesuaian gaji 5e
+(kenaikan 10% departemen Teknologi Informasi) dijalankan tepat satu kali dari data awal,
+sesuai ketentuan demo modul.</p>
+
+<h3>3.1 Beranda (Dasbor)</h3>
+<img src="laporan-assets/01_beranda.png" alt="Beranda">
+<p class="cap">Gbr. 1 — Kartu ringkasan, grafik beban gaji per departemen (Chart.js), proyek dengan anggaran terbesar.</p>
+
+<h3>3.2 Struktur Organisasi (5a, 5f)</h3>
+<img src="laporan-assets/02_struktur.png" alt="Struktur Organisasi">
+<p class="cap">Gbr. 2 — Bagan atasan–bawahan dari relasi rekursif <code>id_atasan</code> (gaji pasca-kenaikan) dan tabel rentang kendali: Hartono dan Wulan masing-masing 3 bawahan.</p>
+
+<h3>3.3 Data Pegawai (5a, 5g, 5j)</h3>
+<img src="laporan-assets/03_pegawai.png" alt="Data Pegawai">
+<p class="cap">Gbr. 3 — Daftar dari view <code>v_pegawai_dept</code> + self join atasan. Merah = gaji melebihi atasan langsung (Doni, 5j); oranye = belum ditugaskan ke proyek (Hartono, Yusuf — 5g). Pencarian, filter departemen, dan modal CRUD tersedia.</p>
+
+<h3 class="page-break">3.4 Departemen (5b, 5c, 5h)</h3>
+<img src="laporan-assets/04_departemen.png" alt="Departemen">
+<p class="cap">Gbr. 4 — Statistik gaji dengan HAVING rata-rata &gt; 8.000.000 (TI 16.170.000; Keuangan 10.750.000), penanda Legal "tanpa pegawai", serta jumlah proyek &amp; anggaran termasuk nol.</p>
+
+<h3>3.5 Proyek (5d, 5i)</h3>
+<img src="laporan-assets/05_proyek.png" alt="Proyek">
+<p class="cap">Gbr. 5 — Daftar proyek dengan jumlah tim &amp; total jam, rekap 5d (urut total jam terbesar), dan pegawai multi-proyek 5i (Rudi — 3 proyek, 240 jam).</p>
+
+<h3>3.6 Kelola Tim Proyek</h3>
+<img src="laporan-assets/06_proyek_tim.png" alt="Tim Proyek">
+<p class="cap">Gbr. 6 — Kartu detail tim proyek: ubah jam kerja, lepas penugasan, dan formulir penugasan pegawai baru.</p>
+
+<h3 class="page-break">3.7 Penggajian — Penyesuaian Massal (5e, kondisi pratinjau sebelum diproses)</h3>
+<img src="laporan-assets/07_penggajian_pratinjau.png" alt="Pratinjau penyesuaian gaji">
+<p class="cap">Gbr. 7 — Form + pratinjau 5 pegawai TI (gaji lama → baru, selisih, total +7.350.000) dan modal konfirmasi sebelum UPDATE dijalankan dalam transaksi.</p>
+
+<h3>3.8 Penggajian — Anomali Gaji (5j, pasca-kenaikan)</h3>
+<img src="laporan-assets/08_penggajian_anomali.png" alt="Anomali gaji">
+<p class="cap">Gbr. 8 — Anomali gaji: Doni (17.600.000) melebihi atasannya Wulan (16.500.000), selisih +1.100.000. Pesan hijau "UPDATE mengubah 5 baris" tampil setelah penyesuaian berhasil.</p>
+
+<h2 class="page-break">4. Lampiran A — Lembar Pengujian</h2>
+<p class="cap">Diujikan pada data awal setelah penyesuaian gaji 5e dijalankan satu kali;
+tanggal acuan 13 November 2026.</p>
+<table>
+<tr><th>No</th><th>Soal</th><th>Halaman / Fitur</th><th>Hasil yang Tampil</th><th>Sesuai?</th><th>Bukti</th></tr>
+<tr><td>1</td><td>5a</td><td>Pegawai — kolom Atasan</td><td>8 baris; Hartono dan Yusuf tidak memiliki atasan (tampil "–")</td><td class="ya">Ya</td><td>Gbr. 3</td></tr>
+<tr><td>2</td><td>5a</td><td>Struktur — Bagan Organisasi</td><td>Hartono di puncak → Wulan, Yusuf, Bima; Wulan → Rudi, Sari, Doni</td><td class="ya">Ya</td><td>Gbr. 2</td></tr>
+<tr><td>3</td><td>5b</td><td>Departemen — Statistik Gaji</td><td>TI: rata 16.170.000, maks 27.500.000, min 9.350.000; Keuangan: rata 10.750.000; Pemasaran (6.000.000) tidak tampil</td><td class="ya">Ya</td><td>Gbr. 4</td></tr>
+<tr><td>4</td><td>5c</td><td>Departemen — Tanpa Pegawai</td><td>Legal muncul dengan penanda "tanpa pegawai"</td><td class="ya">Ya</td><td>Gbr. 4</td></tr>
+<tr><td>5</td><td>5d</td><td>Proyek — Rekap Tim &amp; Jam</td><td>Sistem ERP 4 anggota/310 jam; Aplikasi Mobile 2/170; Audit Internal 1/110; Kampanye Digital 2/110 (urut jam terbesar)</td><td class="ya">Ya</td><td>Gbr. 5</td></tr>
+<tr><td>6</td><td>5e</td><td>Penggajian — Penyesuaian Massal</td><td>Pratinjau 5 pegawai TI, total +7.350.000; setelah "Ya, Proses": "UPDATE mengubah 5 baris"</td><td class="ya">Ya</td><td>Gbr. 7, 8</td></tr>
+<tr><td>7</td><td>5f</td><td>Struktur — Rentang Kendali</td><td>Hartono 3 bawahan; Wulan 3 bawahan</td><td class="ya">Ya</td><td>Gbr. 2</td></tr>
+<tr><td>8</td><td>5g</td><td>Pegawai — Tanpa Proyek</td><td>Hartono &amp; Yusuf: badge oranye "tanpa proyek"</td><td class="ya">Ya</td><td>Gbr. 3</td></tr>
+<tr><td>9</td><td>5h</td><td>Departemen — Proyek &amp; Anggaran</td><td>TI 2 proyek/800.000.000; Keuangan 1/150.000.000; Pemasaran 1/200.000.000; Legal 0/0</td><td class="ya">Ya</td><td>Gbr. 4</td></tr>
+<tr><td>10</td><td>5i</td><td>Proyek — Multi-Proyek</td><td>Rudi: 3 proyek, 240 jam (satu-satunya pegawai &gt; 2 proyek)</td><td class="ya">Ya</td><td>Gbr. 5</td></tr>
+<tr><td>11</td><td>5j</td><td>Penggajian — Anomali Gaji</td><td>Doni 17.600.000 &gt; Wulan 16.500.000, selisih +1.100.000</td><td class="ya">Ya</td><td>Gbr. 8</td></tr>
+<tr><td>12</td><td>—</td><td>Validasi atasan diri sendiri</td><td>Ditolak: "pegawai tidak boleh menjadi atasan dirinya sendiri"</td><td class="ya">Ya</td><td>Uji fungsional</td></tr>
+<tr><td>13</td><td>—</td><td>Hapus pegawai berbawahan</td><td>Ditolak ramah: "Wulan tidak dapat dihapus karena masih memiliki 3 bawahan langsung"</td><td class="ya">Ya</td><td>Uji fungsional</td></tr>
+<tr><td>14</td><td>—</td><td>Hapus pegawai bertugasan</td><td>Ditolak ramah: "Rudi tidak dapat dihapus karena masih memiliki penugasan pada 3 proyek"</td><td class="ya">Ya</td><td>Uji fungsional</td></tr>
+<tr><td>15</td><td>—</td><td>Duplikat penugasan</td><td>Ditolak: "Pegawai tersebut sudah ditugaskan pada proyek ini"</td><td class="ya">Ya</td><td>Uji fungsional</td></tr>
+</table>
+
+<h2>5. Daftar Periksa Pengumpulan</h2>
+<ul>
+<li>☑ Aplikasi dapat dijalankan dari nol hanya dengan mengikuti README.md.</li>
+<li>☑ Skrip basis data dari dokumen latihan dijalankan tanpa mengubah struktur tabel inti.</li>
+<li>☑ Semua fitur bertanda soal menampilkan hasil yang sama dengan dokumen latihan (Lampiran A).</li>
+<li>☑ Tidak ada subquery pada query yang mewakili soal.</li>
+<li>☑ Semua input pengguna memakai prepared statement.</li>
+<li>☑ DML ganda dibungkus transaksi; galat foreign key ditangani dengan pesan ramah.</li>
+<li>☐ Laporan PDF, lembar pengujian, dan video demo diunggah (video direkam terpisah; skrip tersedia di <code>docs/SKRIPT_DEMO.md</code>).</li>
+</ul>
+
+</body>
+</html>
