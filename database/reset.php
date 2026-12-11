@@ -5,7 +5,7 @@
 if (PHP_SAPI !== 'cli') { exit('Jalankan lewat terminal.'); }
 require __DIR__ . '/../config/config.php';
 
-$pdo = new PDO('mysql:host=' . DB_HOST . ';charset=utf8mb4', DB_USER, DB_PASS, [
+$pdo = new PDO('mysql:host=' . DB_HOST . ';port=' . (defined('DB_PORT') ? DB_PORT : 3306) . ';charset=utf8mb4', DB_USER, DB_PASS, [
     PDO::ATTR_ERRMODE          => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_EMULATE_PREPARES => true,   // izinkan banyak perintah dalam satu berkas
 ]);

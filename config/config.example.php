@@ -1,6 +1,7 @@
 <?php
 // [A] Salin file ini menjadi config.php lalu sesuaikan. config.php tidak di-commit.
 define('DB_HOST', 'localhost');
+define('DB_PORT', 3306);   // ganti bila MySQL/MariaDB berjalan di port lain
 define('DB_NAME', 'db_kepegawaian');
 define('DB_USER', 'root');
 define('DB_PASS', '');
