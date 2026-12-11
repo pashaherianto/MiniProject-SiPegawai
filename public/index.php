@@ -11,6 +11,11 @@ require $configFile;
 require BASE_PATH . '/app/core/Database.php';
 require BASE_PATH . '/app/core/helpers.php';
 
+// Muat semua model (seluruh query SQL berada di sini, berkomentar kode soal).
+foreach (glob(BASE_PATH . '/app/models/*.php') ?: [] as $berkasModel) {
+    require $berkasModel;
+}
+
 // Daftar halaman yang diizinkan => judul. Tiap halaman punya app/controllers/<Nama>Controller.php
 $halaman = [
     'beranda'    => 'Beranda',

@@ -46,3 +46,30 @@ function flash_ambil(): array
     unset($_SESSION['flash']);
     return $daftar;
 }
+
+/** Nomor halaman aktif untuk paginasi (GET ?hal=). */
+function halaman_saat(): int
+{
+    return max(1, (int)($_GET['hal'] ?? 1));
+}
+
+/** Kata kunci pencarian aktif (GET ?cari=). */
+function cari_saat(): string
+{
+    return trim((string)($_GET['cari'] ?? ''));
+}
+
+/** Merender navigasi paginasi Bootstrap. $params disertakan di setiap tautan. */
+function render_paginasi(int $total, int $perHalaman, string $page, array $params = []): string
+{
+    if ($total <= $perHalaman) { return ''; }
+    $jmlHal = (int)ceil($total / $perHalaman);
+    $saat   = min(halaman_saat(), $jmlHal);
+    $html   = '<nav><ul class="pagination pagination-sm">';
+    for ($i = 1; $i <= $jmlHal; $i++) {
+        $aktif = $i === $saat ? ' active' : '';
+        $html .= '<li class="page-item' . $aktif . '"><a class="page-link" href="'
+               . e(url($page, array_merge($params, ['hal' => $i]))) . '">' . $i . '</a></li>';
+    }
+    return $html . '</ul></nav>';
+}
